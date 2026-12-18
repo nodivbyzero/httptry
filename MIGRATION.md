@@ -1,4 +1,4 @@
-# Migrating from go-retryablehttp
+# Migrating from [go-retryablehttp](https://github.com/hashicorp/go-retryablehttp) to `httptry`
 
 `httptry` is designed to make the common migration path small while providing
 the generic `try` engine underneath. The most important intentional difference
@@ -9,6 +9,41 @@ is that unsafe methods are not retried by default.
 `httptry` requires Go 1.27 or newer. The current module also depends on the
 generic `github.com/nodivbyzero/try` module at Go 1.27. Check the toolchain
 used by CI and production builds before starting the migration.
+
+## Quick replacement
+
+1. Add the new module:
+
+   ```bash
+   go get github.com/nodivbyzero/httptry@v1.0.0
+   go mod tidy
+   ```
+
+2. Replace the import:
+
+   ```go
+   // before
+   "github.com/hashicorp/go-retryablehttp"
+
+   // after
+   "github.com/nodivbyzero/httptry"
+   ```
+
+3. Replace client construction and request calls. The closest equivalent is
+   `NewClient` plus `WithRetryMax`, followed by `NewRequest` and `Do`, or
+   `StandardClient` when an existing API requires `*http.Client`.
+
+4. Review every request that can have side effects. `httptry` does not retry
+   unsafe methods such as `POST` and `PATCH` unless `WithUnsafeMethods` is
+   explicitly enabled.
+
+5. Run integration tests covering transport failures, retryable statuses,
+   redirects, body replay, cancellation, and response-body cleanup before
+   removing `go-retryablehttp` from the module.
+
+The migration is not a blind search-and-replace: `httptry` requires a context
+for `NewRequest` and `Do`, and its safer retry defaults can change which
+requests are repeated.
 
 ## Default values
 
@@ -185,3 +220,19 @@ operations return `*httptry.RetryError`, which also exposes `Attempts` and
    timing and attempt reasons are operationally important.
 6. Compare the final behavior with the compatibility matrix above before
    removing the old dependency.
+
+## Final verification checklist
+
+- [ ] `go.mod` contains `github.com/nodivbyzero/httptry` and no longer needs
+      `github.com/hashicorp/go-retryablehttp`.
+- [ ] Retry count and wait bounds are explicitly configured where production
+      behavior must remain unchanged.
+- [ ] `POST`, `PATCH`, and other side-effecting operations have an explicit
+      idempotency decision.
+- [ ] Request bodies are replayable for every operation that may retry.
+- [ ] Existing `CheckRetry`, `Backoff`, hooks, and error handlers have been
+      ported and tested.
+- [ ] Callers handle `*httptry.RetryError` and preserve existing
+      `errors.Is`/`errors.As` checks.
+- [ ] The application still closes successful response bodies and treats
+      mid-stream body-read failures as caller-managed.
