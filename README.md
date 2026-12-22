@@ -94,10 +94,6 @@ The default policy retries:
 - `429 Too Many Requests`;
 - `5xx` responses except `501 Not Implemented`.
 
-Retries use the generic `try` engine's backoff and jitter. A valid
-`Retry-After` response header is honored and remains bounded by the configured
-maximum delay.
-
 Retries are enabled by default only for idempotent methods:
 
 - `GET`
@@ -126,6 +122,19 @@ if err != nil {
 req.Header.Set("Idempotency-Key", requestID)
 resp, err := client.Do(ctx, req)
 ```
+
+## `Retry-After` handling
+
+Retries use the generic `try` engine's backoff and jitter. A valid
+`Retry-After` response header is honored and remains bounded by the configured
+maximum delay. Invalid, negative, or past-date values fall back to the normal
+backoff policy.
+
+For HTTP-date values, `httptry` accepts all three formats required by RFC 9110:
+
+- IMF-fixdate: `Wed, 21 Oct 2015 07:28:00 GMT`
+- RFC 850: `Wednesday, 21-Oct-15 07:28:00 GMT`
+- ANSI C asctime: `Wed Oct 21 07:28:00 2015`
 
 ## Request body replay
 
