@@ -1160,6 +1160,23 @@ func TestDefaultPolicyAndRetryAfterEdges(t *testing.T) {
 	}
 }
 
+func TestRetryAfterAcceptsAllHTTPDateFormats(t *testing.T) {
+	now := time.Date(2030, time.October, 21, 7, 0, 0, 0, time.UTC)
+	target := now.Add(28 * time.Minute)
+	cases := map[string]string{
+		"IMF-fixdate":    target.Format(http.TimeFormat),
+		"RFC 850":        target.Format("Monday, 02-Jan-06 15:04:05 GMT"),
+		"ANSI C asctime": target.Format("Mon Jan _2 15:04:05 2006"),
+	}
+	for name, value := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := retryAfter(value, now); got != target.Sub(now) {
+				t.Fatalf("retryAfter(%q) = %s, want %s", value, got, target.Sub(now))
+			}
+		})
+	}
+}
+
 func TestRetryAfterErrorAndHelpers(t *testing.T) {
 	resp := injectedResponse(http.StatusTooManyRequests, "")
 	resp.Header.Set("Retry-After", "2")
